@@ -1,0 +1,295 @@
+*jwrap.txt*  Wrap Japanese plain text to a fixed display width
+
+==============================================================================
+CONTENTS                                                     *jwrap-contents*
+
+  1. Introduction ............................................ |jwrap-intro|
+  2. Requirements ..................................... |jwrap-requirements|
+  3. Setup .................................................... |jwrap-setup|
+  4. Commands .............................................. |jwrap-commands|
+  5. Editing ................................................ |jwrap-editing|
+  6. Options ................................................ |jwrap-options|
+  7. Config file ........................................ |jwrap-config-file|
+  8. Buffer variables ................................. |jwrap-buffer-vars|
+  9. Lua API ................................................... |jwrap-lua|
+
+==============================================================================
+1. INTRODUCTION                                                 *jwrap-intro*
+
+jwrap hard-wraps plain text that contains Japanese (such as e-mail) to a
+fixed display width, 70 columns by default.
+
+- Width is counted in display columns: full-width characters count as 2.
+- Kinsoku: punctuation such as 、。，． may hang past the edge; closing
+  brackets, small kana and ー are not placed at the start of a line.
+- English words and URLs are not split.
+- Continuation lines are indented to follow list markers such as (1), (A),
+  (a), 1. and <資料>.
+- Notes: text after two or more spaces that ends exactly at the right edge
+  (for example "(資料No.1) [鈴木]") stays at the right edge while the body
+  is edited.
+
+In a buffer where jwrap is enabled, text is wrapped while you type and
+reflowed after deletions and manual line breaks.
+
+All formatting is done by the backend program jwrap-nvim. The same rules
+are available on the command line through the `jwrap` command.
+
+==============================================================================
+2. REQUIREMENTS                                          *jwrap-requirements*
+
+- Neovim 0.10 or later
+- The jwrap-nvim executable. Build it in the plugin directory with: >sh
+    cargo build --release -p jwrap-nvim
+<  jwrap looks for target/release/jwrap-nvim in the plugin directory, then
+  for jwrap-nvim on $PATH. See |jwrap-option-cmd|.
+
+==============================================================================
+3. SETUP                                                        *jwrap-setup*
+
+With lazy.nvim: >lua
+    {
+      "miyake13000/jwrap",
+      build = "cargo build --release -p jwrap-nvim",
+      opts = {},
+    }
+<
+With other plugin managers, build jwrap-nvim as above and call: >lua
+    require("jwrap").setup({})
+<
+jwrap does nothing in a buffer until it is enabled there, with
+|:JwrapEnable| or the |jwrap-option-filetypes| option.
+
+==============================================================================
+4. COMMANDS                                                  *jwrap-commands*
+
+                                                                *:JwrapEnable*
+:JwrapEnable [{key}={value} ...]
+    Enable jwrap in the current buffer.
+
+    Arguments set rule values for this buffer only. They may be given in
+    any order, and all are optional:
+
+      width={N}             Maximum line width.
+      hang={over|off}       Hanging punctuation. See |jwrap-option-hang|.
+      ambiwidth={1|2}       Width of East Asian ambiguous characters.
+      config={file}         Config file to use instead of
+                            |jwrap-option-config_file|.
+
+    Keys and values can be completed with <Tab>. An invalid argument is
+    reported and nothing is changed.
+
+    In a buffer where jwrap is already enabled, the command updates the
+    given values and reads the config file again. Values given earlier are
+    kept unless overridden. Run it without arguments after editing the
+    config file.
+
+    Example: >vim
+        :JwrapEnable width=72 hang=off
+<
+                                                               *:JwrapDisable*
+:JwrapDisable
+    Disable jwrap in the current buffer. See |jwrap-editing| for the
+    options it changes.
+    The values given to |:JwrapEnable| are discarded: the next
+    |:JwrapEnable| starts from the |jwrap-options| and the config file.
+
+                                                                *:JwrapFormat*
+:[range]JwrapFormat
+    Format [range] (default: the whole buffer). Each paragraph is joined
+    and wrapped again. This also works in buffers where jwrap is not
+    enabled.
+
+    Lines without list markers are joined with the lines around them. To
+    keep such lines (a signature, for example) as they are, format only the
+    range you need: >vim
+        :'<,'>JwrapFormat
+<
+                                                                *:JwrapReflow*
+:JwrapReflow
+    Reflow from the cursor line to the end of the paragraph. Lines before
+    the cursor line are not changed.
+
+                                                                 *:JwrapAlign*
+:[range]JwrapAlign
+    Right-align text as a note. Without a range, from the cursor to the end
+    of the line; with a visual selection, the selected text.
+
+                                                                  *:JwrapLint*
+:JwrapLint
+    Report lines wider than the width and kinsoku violations as diagnostics
+    (|vim.diagnostic|). See |jwrap-option-lint|.
+
+==============================================================================
+5. EDITING                                                    *jwrap-editing*
+
+In a buffer where jwrap is enabled:
+
+- Typing past the width wraps the line.
+- Deleting characters pulls up text from the next line.
+- <CR> in insert mode breaks the line there and reflows the rest of the
+  paragraph. The text before the break is not moved. When the completion
+  menu is visible, <CR> confirms the completion instead.
+- Normal-mode changes (x, dw, p, J, ...) are followed as well.
+- A single |u| undoes both the change and the reflow.
+- |gq| formats with jwrap ('formatexpr' is set).
+
+Reflowing rewrites manual line breaks after the edited position within the
+same paragraph. Put line breaks for appearance in order, from the top of
+the paragraph.
+
+To avoid conflicts with Neovim's own wrapping, enabling jwrap sets
+'textwidth' and 'wrapmargin' to 0 in the buffer, and sets 'formatexpr' and
+'colorcolumn' (see |jwrap-option-colorcolumn|). |:JwrapDisable| clears
+'formatexpr' and restores 'colorcolumn'; 'textwidth' and 'wrapmargin' stay 0.
+
+==============================================================================
+6. OPTIONS                                                    *jwrap-options*
+
+Pass options to `setup()`. Lists are replaced, not merged. Defaults: >lua
+    require("jwrap").setup({
+      cmd = nil,
+      width = 70,
+      hang = "over",
+      ambiwidth = 2,
+      config_file = nil,
+      filetypes = {},
+      auto_reflow_on_newline = true,
+      auto_wrap = true,
+      auto_reflow_normal = true,
+      colorcolumn = true,
+      cellwidths = false,
+      lint = true,
+      lint_events = { "BufWritePost", "TextYankPost" },
+    })
+<
+                                                           *jwrap-option-cmd*
+cmd             string or nil (default: nil)
+    Path to jwrap-nvim. If nil, target/release/jwrap-nvim in the plugin
+    directory, then jwrap-nvim on $PATH.
+
+                                                         *jwrap-option-width*
+width           number (default: 70)
+    Maximum line width in display columns.
+
+                                                          *jwrap-option-hang*
+hang            "over" or "off" (default: "over")
+    "over": punctuation (、。，．) may hang into the two columns after the
+    width. "off": lines never exceed the width; punctuation is pushed to
+    the next line together with the character before it.
+
+                                                     *jwrap-option-ambiwidth*
+ambiwidth       1 or 2 (default: 2)
+    Width of East Asian ambiguous characters (○ ※ … and so on).
+
+                                                   *jwrap-option-config_file*
+config_file     string or nil (default: nil)
+    Path to a config file. See |jwrap-config-file|. Its width, hang and
+    ambiwidth take precedence over the options above.
+
+                                                     *jwrap-option-filetypes*
+filetypes       list (default: {})
+    Filetypes to enable jwrap in automatically, for example { "mail" }.
+    If empty, use |:JwrapEnable|.
+
+                                        *jwrap-option-auto_reflow_on_newline*
+auto_reflow_on_newline  boolean (default: true)
+    Map <CR> in insert mode to break the line and reflow the rest.
+
+                                                     *jwrap-option-auto_wrap*
+auto_wrap       boolean (default: true)
+    Wrap and reflow after each change in insert mode.
+
+                                            *jwrap-option-auto_reflow_normal*
+auto_reflow_normal  boolean (default: true)
+    Reflow after changes in normal mode. Not done after undo and redo.
+
+                                                   *jwrap-option-colorcolumn*
+colorcolumn     boolean (default: true)
+    Show 'colorcolumn' after the width (two columns when hang is "over").
+
+                                                    *jwrap-option-cellwidths*
+cellwidths      boolean (default: false)
+    While in a buffer where jwrap is enabled, display ambiguous characters
+    as width 2 with |setcellwidths()|. Nerd Font icons and box drawing
+    characters are left alone. Only useful when ambiwidth is 2 and the
+    terminal also draws these characters at width 2.
+
+                                                          *jwrap-option-lint*
+lint            boolean (default: true)
+    Run |:JwrapLint| automatically on lint_events.
+
+                                                   *jwrap-option-lint_events*
+lint_events     list (default: { "BufWritePost", "TextYankPost" })
+    Events that run the lint.
+
+==============================================================================
+7. CONFIG FILE                                            *jwrap-config-file*
+
+A JSON file in the same format as `jwrap --config`, so the command line and
+Neovim can share it. It is read only when given, through
+|jwrap-option-config_file| or `:JwrapEnable config=`; it is never loaded
+from a fixed location. Fields that are left out keep their defaults, and
+unknown fields are errors.
+
+Fields:
+  width                  Maximum line width.
+  hang                   "over" or "off".
+  ambiwidth              1 or 2.
+  tabstop                Width of a tab in indentation (default 8).
+  markers                List of regular expressions for list markers.
+  line_start_forbidden   Characters that must not begin a line.
+  line_end_forbidden     Characters that must not end a line.
+  hangable               Characters that may hang past the width.
+  inseparable            Characters not split when two appear in a row.
+
+Example: >json
+    {
+      "width": 72,
+      "hang": "off",
+      "line_start_forbidden": "、。，．）」』ー"
+    }
+<
+Width, hang and ambiwidth are decided in this order (first wins):
+
+  1. |:JwrapEnable| arguments (|jwrap-buffer-vars|)
+  2. The config file
+  3. |jwrap-options|
+  4. Defaults
+
+The file is read when |:JwrapEnable| runs (including automatic enabling by
+|jwrap-option-filetypes|). Run |:JwrapEnable| again after editing it.
+
+The defaults of all fields and the marker syntax are described in
+docs/configuration.md in the repository.
+
+==============================================================================
+8. BUFFER VARIABLES                                       *jwrap-buffer-vars*
+
+The arguments of |:JwrapEnable| are stored in these buffer variables. They
+can also be set before jwrap is enabled, for example from a |FileType|
+autocommand.
+
+  b:jwrap_width           Same as width={N}
+  b:jwrap_hang            Same as hang={over|off}
+  b:jwrap_ambiwidth       Same as ambiwidth={1|2}
+  b:jwrap_config_file     Same as config={file}
+
+|:JwrapDisable| clears them.
+
+==============================================================================
+9. LUA API                                                        *jwrap-lua*
+
+  require("jwrap").setup({opts})            See |jwrap-options|.
+  require("jwrap").enable({bufnr}, {args})  Same as |:JwrapEnable|. {args}
+                                            is a table such as
+                                            { width = 72, hang = "off" }.
+  require("jwrap").disable({bufnr})         Same as |:JwrapDisable|.
+  require("jwrap").format({bufnr}, {line1}, {line2})
+                                            Same as |:JwrapFormat|.
+  require("jwrap").reflow({bufnr})          Same as |:JwrapReflow|.
+  require("jwrap").lint({bufnr})            Same as |:JwrapLint|.
+
+{bufnr} 0 means the current buffer.
+
+ vim:tw=78:ts=8:ft=help:norl:

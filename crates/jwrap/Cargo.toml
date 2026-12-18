@@ -1,0 +1,36 @@
+[package]
+name = "jwrap"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Wrap Japanese plain text (e-mail etc.) by display width with kinsoku (line-breaking rules) and hanging indent"
+readme = "../../README.md"
+keywords = ["japanese", "wrap", "kinsoku", "text", "cjk"]
+categories = ["text-processing", "command-line-utilities"]
+
+# Where cargo binstall finds the prebuilt binaries (made by .github/workflows/release.yml)
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/{ name }-{ target }{ archive-suffix }"
+bin-dir = "{ name }-{ target }/{ bin }{ binary-ext }"
+pkg-fmt = "tgz"
+
+[features]
+default = ["cli"]
+# Dependencies of the jwrap command (the CLI for people)
+cli = ["serde", "dep:serde_json", "dep:clap"]
+# Deserialize Config from JSON and other formats
+serde = ["dep:serde"]
+
+[dependencies]
+regex = "1"
+unicode-width = "0.2"
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+clap = { version = "4", features = ["derive"], optional = true }
+
+[[bin]]
+name = "jwrap"
+path = "src/main.rs"
+required-features = ["cli"]
