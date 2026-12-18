@@ -24,7 +24,16 @@ interface Problem {
   message: string;
 }
 
+/** Rules in effect for an enabled document. */
+interface DocState {
+  width: number;
+  hang: boolean;
+}
+
 let diagnostics: vscode.DiagnosticCollection;
+/** Documents where jwrap is enabled, by URI. */
+const enabled = new Map<string, DocState>();
+let statusBar: vscode.StatusBarItem;
 
 export function activate(context: vscode.ExtensionContext): void {
   diagnostics = vscode.languages.createDiagnosticCollection("jwrap");
@@ -38,11 +47,140 @@ export function activate(context: vscode.ExtensionContext): void {
         diagnostics.delete(e.document.uri);
       }
     }),
-    vscode.workspace.onDidCloseTextDocument((doc) => diagnostics.delete(doc.uri)),
+    vscode.workspace.onDidCloseTextDocument((doc) => {
+      diagnostics.delete(doc.uri);
+      enabled.delete(doc.uri.toString());
+    }),
+    vscode.commands.registerTextEditorCommand("jwrap.enable", (editor) => run(() => enable(editor.document))),
+    vscode.commands.registerTextEditorCommand("jwrap.disable", (editor) => run(async () => disable(editor.document))),
+    // the ruler: keep it on every line of enabled documents
+    vscode.window.onDidChangeVisibleTextEditors(() => updateAllRulers()),
+    vscode.workspace.onDidChangeTextDocument((e) => {
+      if (e.contentChanges.length > 0 && enabled.has(e.document.uri.toString())) {
+        updateRulers(e.document);
+      }
+    }),
+    vscode.workspace.onDidChangeConfiguration((e) => {
+      if (e.affectsConfiguration("jwrap")) {
+        for (const doc of vscode.workspace.textDocuments) {
+          if (enabled.has(doc.uri.toString())) {
+            run(() => enable(doc));
+          }
+        }
+      }
+    }),
+    vscode.window.onDidChangeActiveTextEditor(() => updateStatusBar()),
   );
+  statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  context.subscriptions.push(statusBar, { dispose: disposeRulerTypes });
 }
 
 export function deactivate(): void {}
+
+// ---------------------------------------------------------------------------
+// Enabling
+
+/** Enables jwrap in the document, or reads the settings again if it is already enabled. */
+async function enable(doc: vscode.TextDocument): Promise<void> {
+  const f = await createFormatter(doc);
+  try {
+    enabled.set(doc.uri.toString(), { width: f.width, hang: f.hang });
+  } finally {
+    f.free();
+  }
+  updateRulers(doc);
+  updateStatusBar();
+}
+
+function disable(doc: vscode.TextDocument): void {
+  enabled.delete(doc.uri.toString());
+  updateRulers(doc);
+  updateStatusBar();
+}
+
+function updateStatusBar(): void {
+  const doc = vscode.window.activeTextEditor?.document;
+  const st = doc && enabled.get(doc.uri.toString());
+  if (st) {
+    statusBar.text = `jwrap ${st.width}`;
+    statusBar.tooltip = "jwrap is enabled in this document (click to disable)";
+    statusBar.command = "jwrap.disable";
+    statusBar.show();
+  } else {
+    statusBar.hide();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Ruler
+//
+// VS Code's own ruler (editor.rulers) is a setting and cannot differ per document, so the
+// ruler is drawn with decorations: every line gets an empty "after" element positioned
+// absolutely at the width, measured from the start of the line in "ch" (the width of a
+// half-width character, the same unit editor.rulers uses). CSS is passed through
+// textDecoration, a widely used but unofficial way to set arbitrary CSS on a decoration.
+
+const rulerTypes = new Map<string, vscode.TextEditorDecorationType>();
+
+function rulerType(width: number, hang: boolean): vscode.TextEditorDecorationType {
+  const key = `${width}:${hang}`;
+  let t = rulerTypes.get(key);
+  if (!t) {
+    const line = "border-left: 1px solid var(--vscode-editorRuler-foreground);";
+    // with hanging punctuation, also shade the two columns punctuation may hang into
+    const band = hang
+      ? "width: 2ch; background-color: color-mix(in srgb, var(--vscode-editorRuler-foreground) 15%, transparent);"
+      : "width: 0;";
+    t = vscode.window.createTextEditorDecorationType({
+      after: {
+        contentText: "",
+        textDecoration: `none; position: absolute; top: 0; height: 100%; left: ${width}ch; ${line} ${band} pointer-events: none;`,
+      },
+      rangeBehavior: vscode.DecorationRangeBehavior.ClosedClosed,
+    });
+    rulerTypes.set(key, t);
+  }
+  return t;
+}
+
+function disposeRulerTypes(): void {
+  for (const t of rulerTypes.values()) {
+    t.dispose();
+  }
+  rulerTypes.clear();
+}
+
+function updateRulers(doc: vscode.TextDocument): void {
+  for (const editor of vscode.window.visibleTextEditors) {
+    if (editor.document === doc) {
+      updateRuler(editor);
+    }
+  }
+}
+
+function updateAllRulers(): void {
+  for (const editor of vscode.window.visibleTextEditors) {
+    updateRuler(editor);
+  }
+}
+
+function updateRuler(editor: vscode.TextEditor): void {
+  const st = enabled.get(editor.document.uri.toString());
+  const want = st && rulerType(st.width, st.hang);
+  for (const t of rulerTypes.values()) {
+    if (t !== want) {
+      editor.setDecorations(t, []);
+    }
+  }
+  if (want) {
+    const doc = editor.document;
+    const ranges: vscode.Range[] = [];
+    for (let i = 0; i < doc.lineCount; i++) {
+      ranges.push(new vscode.Range(i, 0, i, 0));
+    }
+    editor.setDecorations(want, ranges);
+  }
+}
 
 async function run(f: () => Promise<void>): Promise<void> {
   try {

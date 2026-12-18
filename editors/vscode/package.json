@@ -29,6 +29,16 @@
         "command": "jwrap.lint",
         "title": "Lint",
         "category": "jwrap"
+      },
+      {
+        "command": "jwrap.enable",
+        "title": "Enable in this document",
+        "category": "jwrap"
+      },
+      {
+        "command": "jwrap.disable",
+        "title": "Disable in this document",
+        "category": "jwrap"
       }
     ],
     "configuration": {
@@ -75,7 +85,7 @@
     "build": "npm run build:wasm && node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
     "check": "tsc --noEmit",
-    "vscode:prepublish": "npm run check && npm run build -- --production"
+    "vscode:prepublish": "npm run build -- --production && npm run check"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

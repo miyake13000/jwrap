@@ -9,6 +9,7 @@
 |---|---|
 | `jwrap: Format (selection or whole document)` | 選択した行(選択がなければ文書全体)を整形 |
 | `jwrap: Lint` | 幅超過と禁則違反を「問題」パネルに表示 |
+| `jwrap: Enable in this document` / `jwrap: Disable in this document` | この文書で有効化 / 無効化．有効な文書には最大幅の位置に縦線を表示 |
 
 ## 設定
 

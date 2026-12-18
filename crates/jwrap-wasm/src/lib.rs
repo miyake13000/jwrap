@@ -153,6 +153,18 @@ impl Formatter {
     pub fn lint(&self, text: &str) -> Result<JsValue, JsError> {
         to_js(&lint_lines(text, &self.rules))
     }
+
+    /// Maximum line width in effect (after the config file is applied).
+    #[wasm_bindgen(getter)]
+    pub fn width(&self) -> usize {
+        self.rules.width()
+    }
+
+    /// Whether punctuation may hang past the width.
+    #[wasm_bindgen(getter)]
+    pub fn hang(&self) -> bool {
+        self.rules.hang()
+    }
 }
 
 fn to_js<T: Serialize>(v: &T) -> Result<JsValue, JsError> {
