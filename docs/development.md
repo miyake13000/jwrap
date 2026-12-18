@@ -16,9 +16,14 @@ crates/jwrap/              公開するクレート（ライブラリと jwrap �
   tests/spec.rs              仕様のテスト
   tests/fixtures/            回帰テスト用の文書
 crates/jwrap-nvim/         Neovim プラグインのバックエンド（公開しない）
+crates/jwrap-wasm/         VSCode 拡張機能用の WebAssembly（公開しない）
 lua/jwrap/init.lua         Neovim プラグイン本体
 plugin/jwrap.lua           Neovim のコマンド定義
 doc/jwrap.txt              Neovim のヘルプ（:help jwrap。英語。コマンドやオプションを変えたら更新する）
+editors/vscode/            VSCode 拡張機能（TypeScript）
+  src/extension.ts           本体
+  wasm/                      wasm-pack の出力（生成物。Git には入らない）
+.vscode/                   VSCode 拡張機能の開発用の起動設定（F5）
 docs/                      ドキュメント
 ```
 
@@ -57,6 +62,19 @@ git diff $F
 ```
 
 テストに実在の氏名やメールアドレスを含む文書を入れないでください。
+
+### VSCode 拡張機能
+
+Node.js と `wasm-pack` が必要です。
+
+```sh
+cd editors/vscode
+npm install        # 初回のみ
+npm run build      # jwrap-wasm を WASM にビルドし、拡張機能を dist/ にまとめる
+npm run check      # TypeScript の型検査
+```
+
+リポジトリを VSCode で開き、F5（「Run jwrap extension」）で、拡張機能を読み込んだ別ウィンドウが開きます。起動の前に `npm run build` が自動で実行されます。
 
 ### Neovim での動作確認
 

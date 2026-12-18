@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/jwrap", "crates/jwrap-nvim"]
+members = ["crates/jwrap", "crates/jwrap-nvim", "crates/jwrap-wasm"]
 
 [workspace.package]
 version = "0.1.0"

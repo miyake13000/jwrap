@@ -1,0 +1,7 @@
+# Only dist/ (the bundled extension and the wasm module), package.json, README and LICENSE are shipped
+**
+!dist/extension.js
+!dist/jwrap_wasm_bg.wasm
+!package.json
+!README.md
+!LICENSE

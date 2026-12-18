@@ -1,0 +1,12 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "jwrap: build extension",
+      "type": "shell",
+      "command": "npm run build",
+      "options": { "cwd": "${workspaceFolder}/editors/vscode" },
+      "problemMatcher": ["$tsc", "$rustc"]
+    }
+  ]
+}

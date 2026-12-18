@@ -24,9 +24,26 @@ jwrap を新しいエディタに対応させるとき、または Neovim プラ
 |---|---|---|---|
 | `jwrap-nvim` | 子プロセス＋JSON | Neovim（他のエディタからも使える） | 実装済み |
 | `jwrap-nvim`（置き換え） | mlua のネイティブモジュール | Neovim | 検討中 |
-| `jwrap-wasm` | wasm-bindgen | VSCode | 予定 |
+| `jwrap-wasm` | wasm-bindgen | VSCode | 実装中（整形と検査のみ） |
 
 mlua や WebAssembly は `crate-type = ["cdylib"]` と専用の依存・ビルド設定が要るため、公開する `jwrap` クレートには混ぜません。
+
+## jwrap-wasm の API
+
+`jwrap-wasm` は、jwrap を WebAssembly にして JavaScript から呼べるようにします。`wasm-pack build --target nodejs` で、`.wasm` と JavaScript のつなぎのコードができます。
+行と列の数え方は VSCode の API に合わせています（行は 0 始まり、列は 0 始まりの UTF-16 の位置）。
+
+```js
+const { Formatter } = require("./wasm/jwrap_wasm.js");
+const f = new Formatter({ width: 70, hang: "over", ambiwidth: 2, config: "<設定ファイルの中身>" });
+f.format(text, start, end); // { start, end, lines }（行 start..end を lines に置き換える）。変更がなければ undefined
+f.lint(text);               // [{ line, col, endCol, code, message }]
+f.free();                   // WASM 側のメモリを解放する
+```
+
+- `Formatter` は規則（正規表現など）を組み立て済みで持つので、設定が変わらない間は使い回せます。
+- WASM はファイルを読めないため、設定ファイルはパスではなく中身の文字列で渡します。`width`、`hang`、`ambiwidth` は、ファイルにあればそちらが優先されます（Neovim と同じ）。
+- 本文は文書全体を文字列で渡します。結果は行単位の置き換えなので、エディタ側で 1 つの編集にできます。
 
 ## jwrap-nvim のプロトコル
 

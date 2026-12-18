@@ -1,0 +1,86 @@
+{
+  "name": "jwrap",
+  "displayName": "jwrap",
+  "description": "Wrap Japanese plain text (e-mail etc.) by display width with kinsoku rules",
+  "version": "0.1.0",
+  "publisher": "miyake13000",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/miyake13000/jwrap"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Formatters",
+    "Linters"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      {
+        "command": "jwrap.format",
+        "title": "Format (selection or whole document)",
+        "category": "jwrap"
+      },
+      {
+        "command": "jwrap.lint",
+        "title": "Lint",
+        "category": "jwrap"
+      }
+    ],
+    "configuration": {
+      "title": "jwrap",
+      "properties": {
+        "jwrap.width": {
+          "type": "integer",
+          "default": 70,
+          "minimum": 1,
+          "description": "Maximum line width in display columns (full-width characters count as 2)."
+        },
+        "jwrap.hang": {
+          "type": "string",
+          "enum": [
+            "over",
+            "off"
+          ],
+          "default": "over",
+          "enumDescriptions": [
+            "Punctuation (、。，．) may hang into the two columns after the width.",
+            "Lines never exceed the width."
+          ],
+          "description": "Hanging punctuation at the end of lines."
+        },
+        "jwrap.ambiwidth": {
+          "type": "integer",
+          "enum": [
+            1,
+            2
+          ],
+          "default": 2,
+          "description": "Width of East Asian ambiguous characters (○ ※ … and so on)."
+        },
+        "jwrap.configFile": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Config file (JSON), the same format as `jwrap --config`. A relative path is resolved from the workspace folder; `~` is the home directory. Its `width`, `hang` and `ambiwidth` take precedence over the settings above."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build:wasm": "wasm-pack build ../../crates/jwrap-wasm --target nodejs --release --no-pack --out-dir ../../editors/vscode/wasm",
+    "build": "npm run build:wasm && node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "check": "tsc --noEmit",
+    "vscode:prepublish": "npm run check && npm run build -- --production"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/vscode": "~1.90.0",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}
